@@ -1,11 +1,9 @@
+
 package com.devops;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.DeleteMapping;
 
 import java.sql.*;
 import java.util.*;
@@ -18,113 +16,105 @@ public class App {
         SpringApplication.run(App.class, args);
     }
 
-    @GetMapping("/users")
-    public List<Map<String, String>> getUsers() throws Exception {
+    // Common database connection method
+    private Connection getConnection() throws Exception {
+
+        String url = System.getenv("DB_URL");
+        String username = System.getenv("DB_USERNAME");
+        String password = System.getenv("DB_PASSWORD");
+
+        if (url == null || username == null || password == null) {
+            throw new IllegalStateException(
+                "Database environment variables are missing"
+            );
+        }
 
         Class.forName("org.postgresql.Driver");
 
-        Connection conn = DriverManager.getConnection(
-                "jdbc:postgresql://192.168.56.102:5432/devopsdb",
-                "devopsuser",
-                "***REMOVED***"
-        );
+        return DriverManager.getConnection(url, username, password);
+    }
 
-        Statement stmt =  conn.createStatement();
-
-        ResultSet rs = stmt.executeQuery("SELECT * FROM users");
+    // READ
+    @GetMapping("/users")
+    public List<Map<String, String>> getUsers() throws Exception {
 
         List<Map<String, String>> list = new ArrayList<>();
 
-        while (rs.next()) {
+        String sql = "SELECT * FROM users";
 
-           Map<String, String> row = new HashMap<>();
+        try (Connection conn = getConnection();
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
 
-           row.put("id", rs.getString("id"));
-           row.put("name", rs.getString("name"));
-           row.put("email", rs.getString("email"));
+            while (rs.next()) {
 
-           list.add(row);
+                Map<String, String> row = new HashMap<>();
+
+                row.put("id", rs.getString("id"));
+                row.put("name", rs.getString("name"));
+                row.put("email", rs.getString("email"));
+
+                list.add(row);
+            }
         }
 
-        conn.close();
-
         return list;
-     }
+    }
 
-@PostMapping("/users")
-public String addUser(@RequestBody User user) throws Exception {
+    // CREATE
+    @PostMapping("/users")
+    public String addUser(@RequestBody User user) throws Exception {
 
-    Class.forName("org.postgresql.Driver");
+        String sql = "INSERT INTO users(name, email) VALUES(?, ?)";
 
-    Connection conn = DriverManager.getConnection(
-             "jdbc:postgresql://192.168.56.102:5432/devopsdb",
-             "devopsuser",
-             "***REMOVED***"
-    );
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
 
-    String sql = "INSERT INTO users(name, email) VALUES(?, ?)";
+            ps.setString(1, user.getName());
+            ps.setString(2, user.getEmail());
 
-    PreparedStatement ps = conn.prepareStatement(sql);
+            ps.executeUpdate();
+        }
 
-    ps.setString(1, user.getName());
-    ps.setString(2, user.getEmail());
+        return "User Added Successfully";
+    }
 
-    ps.executeUpdate();
+    // UPDATE
+    @PutMapping("/users/{id}")
+    public String updateUser(
+            @PathVariable int id,
+            @RequestBody User user) throws Exception {
 
-    conn.close();
+        String sql = "UPDATE users SET name=?, email=? WHERE id=?";
 
-    return "User Added Successfully";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, user.getName());
+            ps.setString(2, user.getEmail());
+            ps.setInt(3, id);
+
+            int rows = ps.executeUpdate();
+
+            return "Rows Updated =" + rows;
+        }
+    }
+
+    // DELETE
+    @DeleteMapping("/users/{id}")
+    public String deleteUser(@PathVariable int id) throws Exception {
+
+        String sql = "DELETE FROM users WHERE id=?";
+
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setInt(1, id);
+
+            int rows = ps.executeUpdate();
+
+            return "Rows Deleted =" + rows;
+        }
+    }
 }
-
-@PutMapping("/users/{id}")
-public String updateUser(@PathVariable int id, @RequestBody User user) throws Exception{
-
-    Class.forName("org.postgresql.Driver");
-
-    Connection conn =  DriverManager.getConnection(
-           "jdbc:postgresql://192.168.56.102:5432/devopsdb",
-           "devopsuser",
-           "***REMOVED***"
-     );
-
-     String sql = "UPDATE users SET name=?, email=? WHERE id=?";
-
-     PreparedStatement ps = conn.prepareStatement(sql);
-
-     ps.setString(1, user.getName());
-     ps.setString(2, user.getEmail());
-     ps.setInt(3, id);
-
-     int rows = ps.executeUpdate();
-
-     conn.close();
-
-     return "Rows Updated =" + rows;
-     }
-
-@DeleteMapping("/users/{id}")
-public String deleteUser(@PathVariable int id) throws Exception{
-
-     Class.forName("org.postgresql.Driver");
-
-     Connection conn = DriverManager.getConnection(
-         "jdbc:postgresql://192.168.56.102:5432/devopsdb",
-         "devopsuser",
-         "***REMOVED***"
-     );
-
-     String sql = "DELETE FROM users WHERE id=?";
-
-     PreparedStatement ps = conn.prepareStatement(sql);
-
-     ps.setInt(1, id);
-
-     int rows = ps.executeUpdate();
-
-     conn.close();
-
-     return "Rows Deleted =" + rows;
-     }
-}
-
 
